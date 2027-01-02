@@ -119,35 +119,32 @@ public sealed partial class MainWindow
 
     private void HookListGrip(ResizeGrip grip)
     {
-        // Like the top bar: dragging the edge scales the whole list (its width follows)
-        double startWidth = 0, startScale = 1;
+        // Dragging the right edge resizes only the column width (text/UI scaling stays untouched;
+        // scaling is changed with Ctrl+mouse wheel or Settings).
+        double startWidth = 0;
         grip.DragStarted += () =>
         {
             startWidth = GameViewPanel.ColumnDefinitions[0].ActualWidth;
-            startScale = ViewModel.Settings.GameListScale / 100.0;
         };
         grip.DragDelta += dx =>
         {
             if (startWidth <= 0) return;
-            int percent = (int)Math.Round(startScale * (startWidth + dx) / startWidth * 100);
-            percent = Math.Clamp(percent, ChromeScaleMin, ChromeScaleMax);
-            if (percent == ViewModel.Settings.GameListScale) return;
-            ViewModel.Settings.GameListScale = percent;
-            ApplyGameListScale();
+            int width = (int)Math.Round(Math.Clamp(startWidth + dx, GameListMinWidth, MaxGameListWidth()));
+            if (width == ViewModel.Settings.GameListWidth) return;
+            ViewModel.Settings.GameListWidth = width;
+            ApplyGameListWidth();
         };
         grip.DragCompleted += () =>
         {
             ViewModel.SaveSettingsPublic();
-            _settingsHandler.SelectChromeSizes();
-            CrashReporter.Log($"[MainWindow.ChromeSizes] Game list size {ViewModel.Settings.GameListScale}%");
+            CrashReporter.Log($"[MainWindow.ChromeSizes] Game list width {ViewModel.Settings.GameListWidth}px");
         };
         grip.Reset += () =>
         {
-            ViewModel.Settings.GameListScale = 100;
-            ApplyGameListScale();
+            ViewModel.Settings.GameListWidth = 0;
+            ApplyGameListWidth();
             ViewModel.SaveSettingsPublic();
-            _settingsHandler.SelectChromeSizes();
-            CrashReporter.Log("[MainWindow.ChromeSizes] Game list size reset");
+            CrashReporter.Log("[MainWindow.ChromeSizes] Game list width reset");
         };
     }
 
@@ -211,7 +208,10 @@ public sealed partial class MainWindow
             // After a Spotlight list on the right, the page's column fills the rest again
             if (GameViewPanel.ColumnDefinitions.Count > 1 && !GameViewPanel.ColumnDefinitions[1].Width.IsStar)
                 GameViewPanel.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
-            double width = Math.Clamp(GameListDefaultWidth * GameListFactor(spotlight), GameListMinWidth, MaxGameListWidth());
+            double desired = ViewModel.Settings.GameListWidth > 0
+                ? ViewModel.Settings.GameListWidth
+                : GameListDefaultWidth * GameListFactor(spotlight);
+            double width = Math.Clamp(desired, GameListMinWidth, MaxGameListWidth());
             var col = GameViewPanel.ColumnDefinitions[0];
             if (Math.Abs(col.Width.Value - width) >= 0.5 || !col.Width.IsAbsolute)
                 col.Width = new GridLength(width);

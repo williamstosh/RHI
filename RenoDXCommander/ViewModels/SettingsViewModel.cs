@@ -497,8 +497,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _topBarScale = 100;
     /// <summary>RHI's top bar takes the place of Windows' title bar (issue #246; MainWindow.TitleBarMode.cs). Off by default.</summary>
     [ObservableProperty] private bool _topBarInTitleBar;
-    /// <summary>Game list size in percent (Classic+ and Tabs), on top of the interface size; its width follows. Drag its right edge or Settings › General.</summary>
+    /// <summary>Game list size in percent (Classic+ and Tabs), on top of the interface size. Ctrl+wheel or Settings › Appearance.</summary>
     [ObservableProperty] private int _gameListScale = 100;
+    /// <summary>Game list column width in pixels (Classic+ and Tabs); 0 = automatic (300 × GameListScale). Set by dragging its right edge.</summary>
+    [ObservableProperty] private int _gameListWidth = 0;
     /// <summary>What's New: text size (+ / - buttons) and whether the version list + search are hidden.</summary>
     [ObservableProperty] private double _patchNotesFontSize = 12;
     [ObservableProperty] private bool _patchNotesNavHidden;
@@ -1011,6 +1013,7 @@ public partial class SettingsViewModel : ObservableObject
         if (s.TryGetValue("TopBarScale", out var tbsVal) && int.TryParse(tbsVal, out var tbs)) TopBarScale = Math.Clamp(tbs, 50, 200);
         if (s.TryGetValue("TopBarInTitleBar", out var tbitVal)) TopBarInTitleBar = tbitVal == "true";
         if (s.TryGetValue("GameListScale", out var glsVal) && int.TryParse(glsVal, out var gls)) GameListScale = Math.Clamp(gls, 50, 200);
+        if (s.TryGetValue("GameListWidth", out var glwVal) && int.TryParse(glwVal, out var glw)) GameListWidth = glw <= 0 ? 0 : Math.Clamp(glw, 150, 900);
         if (s.TryGetValue("SpotlightCoverScale", out var scsVal) && double.TryParse(scsVal, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var scs) && scs > 0) SpotlightCoverScale = scs;
         if (s.TryGetValue("CloseToTray", out var cttVal)) CloseToTray = cttVal == "true";
         if (s.TryGetValue("RecentGamesMenu", out var rgmVal)) RecentGamesMenu = rgmVal == "true";
@@ -1338,6 +1341,8 @@ public partial class SettingsViewModel : ObservableObject
         s["TopBarScale"] = TopBarScale.ToString(System.Globalization.CultureInfo.InvariantCulture);
         s["TopBarInTitleBar"] = TopBarInTitleBar ? "true" : "false";
         s["GameListScale"] = GameListScale.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (GameListWidth > 0) s["GameListWidth"] = GameListWidth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else s.Remove("GameListWidth");
         s["CloseToTray"] = CloseToTray ? "true" : "false";
         s["RecentGamesMenu"] = RecentGamesMenu ? "true" : "false";
         s["StartWithWindows"] = StartWithWindows ? "true" : "false";

@@ -140,8 +140,16 @@ public static class RtxVideoService
         return null;
     }
 
+    private static bool _initialized;
+
     private static void UnloadCurrent()
     {
+        if (_initialized && _close != null)
+        {
+            try { _close(); }
+            catch (Exception ex) { CrashReporter.Log($"[RtxVideoService.UnloadCurrent] NvCplApiClose failed — {ex.Message}"); }
+        }
+        _initialized = false;
         _init = null;
         _close = null;
         _get = null;
@@ -227,37 +235,41 @@ public static class RtxVideoService
         return TryLoadDll(drvPath, isDriverDll: true);
     }
 
-    /// <summary>Runs <paramref name="body"/> inside NvCplApiInit / NvCplApiClose. Call from a background thread.</summary>
+    /// <summary>Runs <paramref name="body"/> against the persistent NvCplApi session (initialised once per DLL load
+    /// to avoid NvCplApiInit leaking a native thread + 3 USER objects on every poll). Call from a background thread.</summary>
     private static T? Session<T>(string caller, Func<T?> body) where T : class
     {
         lock (Gate)
         {
             if (!EnsureLoaded()) return null;
-            int rc = _init!(IntPtr.Zero, IntPtr.Zero);
-            if (rc != 0)
+            if (!_initialized)
             {
-                CrashReporter.Log($"[RtxVideoService.{caller}] NvCplApiInit failed ({rc}, driverDll={_driverDll})");
-                // If the NVIDIA App's DLL failed to initialize (e.g. leftover after uninstall), fall back to the driver's nvcpl.dll
-                if (!_driverDll)
+                int rc = _init!(IntPtr.Zero, IntPtr.Zero);
+                if (rc != 0)
                 {
-                    _appDllFailed = true;
-                    UnloadCurrent();
-                    _loadTried = false;
-                    if (!EnsureLoaded()) return null;
-                    rc = _init!(IntPtr.Zero, IntPtr.Zero);
-                    if (rc != 0)
+                    CrashReporter.Log($"[RtxVideoService.{caller}] NvCplApiInit failed ({rc}, driverDll={_driverDll})");
+                    // If the NVIDIA App's DLL failed to initialize (e.g. leftover after uninstall), fall back to the driver's nvcpl.dll
+                    if (!_driverDll)
                     {
-                        CrashReporter.Log($"[RtxVideoService.{caller}] Fallback driver NvCplApiInit failed ({rc})");
+                        _appDllFailed = true;
+                        UnloadCurrent();
+                        _loadTried = false;
+                        if (!EnsureLoaded()) return null;
+                        rc = _init!(IntPtr.Zero, IntPtr.Zero);
+                        if (rc != 0)
+                        {
+                            CrashReporter.Log($"[RtxVideoService.{caller}] Fallback driver NvCplApiInit failed ({rc})");
+                            return null;
+                        }
+                    }
+                    else
+                    {
                         return null;
                     }
                 }
-                else
-                {
-                    return null;
-                }
+                _initialized = true;
             }
-            try { return body(); }
-            finally { _close!(); }
+            return body();
         }
     }
 

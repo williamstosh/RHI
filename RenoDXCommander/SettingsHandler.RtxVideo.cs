@@ -102,10 +102,13 @@ public partial class SettingsHandler
     private static string RvHdrStatusText(int status) => status == 1
         ? L("Status: active") : L("Status: inactive (no video using it right now)");
 
-    /// <summary>Re-reads the live status every 2 s while Settings is open; stops itself when Settings is left.</summary>
+    private int _rvStatusFailCount;
+
+    /// <summary>Re-reads the live status every 2 s while Settings is open and visible; stops itself when Settings is left.</summary>
     private void StartRtxVideoStatusPoll()
     {
         if (_rvSrStatus == null && _rvHdrStatus == null) return;
+        _rvStatusFailCount = 0;
         if (_rvStatusTimer == null)
         {
             _rvStatusTimer = _window.DispatcherQueue.CreateTimer();
@@ -116,12 +119,22 @@ public partial class SettingsHandler
                 try
                 {
                     if (_window.IsShuttingDown || _window.SettingsPanel.Visibility != Visibility.Visible) { t.Stop(); return; }
+                    if (!_window.AppWindow.IsVisible) return; // minimized to tray
                     if (_rvStatusBusy || _rvRestarting || !RvStatusOnScreen()) return;
                     _rvStatusBusy = true;
                     int[]? st = null;
                     try { st = await Task.Run(RtxVideoService.ReadStatus); }
                     finally { _rvStatusBusy = false; }
-                    if (st == null) return;
+                    if (st == null)
+                    {
+                        if (++_rvStatusFailCount >= 3)
+                        {
+                            t.Stop();
+                            CrashReporter.Log("[SettingsHandler.RtxVideoStatusPoll] Stopped after 3 consecutive read failures");
+                        }
+                        return;
+                    }
+                    _rvStatusFailCount = 0;
                     if (_rvSrStatus != null) _rvSrStatus.Text = RvSrStatusText(st[0]);
                     if (_rvHdrStatus != null && st[1] >= 0) _rvHdrStatus.Text = RvHdrStatusText(st[1]);
                 }
