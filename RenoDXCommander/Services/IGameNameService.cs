@@ -255,6 +255,8 @@ public interface IGameNameService
     HashSet<string> NrFoveated { get; }
     /// <summary>Games with the RHI overlay switched off. Composite-keyed.</summary>
     HashSet<string> OverlayDisabledGames { get; }
+    /// <summary>Per-game Instant Replay override ("on" or "off"; absent = follow global). Composite-keyed.</summary>
+    Dictionary<string, string> InstantReplayOverrides { get; }
     /// <summary>Per-game RTX 40 MFG installed DLL name. Key = "GameName|Store", Value = DLL filename (e.g. "version.dll").</summary>
     Dictionary<string, string> Rtx40MfgInstalledAs { get; }
     /// <summary>Per-game 20/30 FG Unlock installed DLL name. Key = "GameName|Store", Value = DLL filename.</summary>

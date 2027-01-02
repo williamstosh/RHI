@@ -258,6 +258,16 @@ public class WindowStateManager
             _crashReporter.Log($"[WindowStateManager.WndProc] WM_POWERBROADCAST: system resumed from sleep at {DateTime.UtcNow:HH:mm:ss.fff} UTC — freeze detection suppressed for 30s");
         }
 
+        // Windows shutdown / restart: restore display gamma & paper white cleanly so the next boot
+        // doesn't see a leftover lease and disable SDR gamma correction via crash recovery.
+        const uint WM_ENDSESSION = 0x0016;
+        if (msg == WM_ENDSESSION && wParam != IntPtr.Zero)
+        {
+            _crashReporter.Log("[WindowStateManager.WndProc] WM_ENDSESSION — stopping GammaService cleanly before Windows shutdown");
+            try { Services.GammaService.StopAsync().Wait(TimeSpan.FromSeconds(3)); }
+            catch (Exception ex) { _crashReporter.Log($"[WindowStateManager.WndProc] WM_ENDSESSION GammaService.StopAsync failed — {ex.Message}"); }
+        }
+
         return NativeInterop.CallWindowProc(_origWndProc, hWnd, msg, wParam, lParam);
     }
 

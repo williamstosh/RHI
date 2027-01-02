@@ -109,7 +109,7 @@ public static class Program
                                                 Uninstall the game itself and clean up after it (--ask-in-steam: let Steam do it)
           game set-folder <game> <path> [--move-mods] [--force] | game reset-folder <game> [--move-mods]
                                                 Change a game's install folder, or go back to the detected one
-          game overrides <game> [--exe <path>|auto] [--api ddraw|glide|dx8..dx12|vulkan|opengl|auto] [--bitness 32|64|auto] [--gamma-override auto|always|never] [--exclude-updates dxvk,luma] [--include-updates ...] [--force]
+          game overrides <game> [--exe <path>|auto] [--api ddraw|glide|dx8..dx12|vulkan|opengl|auto] [--bitness 32|64|auto] [--gamma-override auto|always|never] [--instant-replay global|on|off] [--exclude-updates dxvk,luma] [--include-updates ...] [--force]
                                                 Read or set the launch executable, graphics API, bitness and SDR gamma
           game graphics <game> [--action status|preview|install|uninstall|recover-uninstall] [--route dgvoodoo11|dgvoodoo12|d3d8to9|dxvk]
             [--api ddraw|glide|dx8|dx9 --exe <filename.exe>] [--borderless on|off] [--variant stable|development|liliumhdr] [--force]

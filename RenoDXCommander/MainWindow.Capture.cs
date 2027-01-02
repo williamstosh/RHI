@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _captureAutoArmTimer;
     private int _autoArmedGamePid;
     private string? _autoArmedGameName;
+    private string? _autoArmedGameStore;
     private bool _replayManuallyPaused;
 
     internal bool CaptureRecordHotkeyActive => _overlayHotkey?.IsCaptureRecordRegistered == true;
@@ -76,6 +77,7 @@ public sealed partial class MainWindow
             _captureAutoArmTimer?.Stop();
             _autoArmedGamePid = 0;
             _autoArmedGameName = null;
+            _autoArmedGameStore = null;
             _overlayHotkey.UnregisterCaptureRecord();
             _overlayHotkey.UnregisterCaptureReplaySave();
             _overlayHotkey.UnregisterCaptureToggleReplay();
@@ -123,21 +125,9 @@ public sealed partial class MainWindow
         UpdateCaptureIndicator(svc.LastStatus);
         UpdateCaptureAutoArmTimer();
 
-        if (st.CaptureReplayEnabled && !st.CaptureReplayOnlyInGame && svc.IsHelperAvailable && !svc.LastStatus.ReplayArmed)
-        {
-            _ = Task.Run(async () =>
-            {
-                var res = await svc.StartReplayAsync(BuildCaptureStartOptions()).ConfigureAwait(false);
-                if (!res.Ok) CrashReporter.Log($"[MainWindow.ApplyCaptureSettings] StartReplay failed — {res.Error}");
-            });
-        }
-        else if (st.CaptureReplayEnabled && st.CaptureReplayOnlyInGame)
+        if (svc.IsHelperAvailable)
         {
             OnGameRunningStateChanged();
-        }
-        else if (!st.CaptureReplayEnabled && svc.LastStatus.ReplayArmed)
-        {
-            _ = svc.StopReplayAsync();
         }
     }
 
@@ -518,12 +508,15 @@ public sealed partial class MainWindow
     private void UpdateCaptureAutoArmTimer()
     {
         var st = ViewModel.Settings;
-        bool need = st.CaptureEnabled && st.CaptureReplayEnabled && st.CaptureReplayOnlyInGame && !IsShuttingDown;
+        bool need = st.CaptureEnabled
+            && ((st.CaptureReplayEnabled && st.CaptureReplayOnlyInGame) || ViewModel.AnyInstantReplayOverride)
+            && !IsShuttingDown;
         if (!need)
         {
             _captureAutoArmTimer?.Stop();
             _autoArmedGamePid = 0;
             _autoArmedGameName = null;
+            _autoArmedGameStore = null;
             _replayManuallyPaused = false;
             return;
         }
@@ -536,6 +529,12 @@ public sealed partial class MainWindow
         }
         if (_captureAutoArmTimer != null && !_captureAutoArmTimer.IsRunning)
             _captureAutoArmTimer.Start();
+    }
+
+    internal void OnInstantReplayGameOverrideChanged()
+    {
+        UpdateCaptureAutoArmTimer();
+        OnGameRunningStateChanged();
     }
 
     private static bool IsPidRunning(int pid)
@@ -555,32 +554,68 @@ public sealed partial class MainWindow
     internal void OnGameRunningStateChanged()
     {
         var st = ViewModel.Settings;
-        if (!st.CaptureEnabled || !st.CaptureReplayEnabled || !st.CaptureReplayOnlyInGame) return;
+        if (!st.CaptureEnabled) return;
         var svc = App.Services.GetRequiredService<ICaptureService>();
         if (!svc.IsHelperAvailable) return;
 
-        bool rhiRunning = ViewModel.AllCards.Any(c => c.IsRunning && !c.IsSuspended);
+        if (!st.CaptureReplayEnabled && !ViewModel.AnyInstantReplayOverride)
+        {
+            if (svc.LastStatus.ReplayArmed)
+                _ = svc.StopReplayAsync();
+            return;
+        }
+        if (st.CaptureReplayEnabled && !st.CaptureReplayOnlyInGame && !ViewModel.AnyInstantReplayOverride)
+        {
+            if (!svc.LastStatus.ReplayArmed && !_replayManuallyPaused)
+            {
+                _ = Task.Run(async () =>
+                {
+                    var res = await svc.StartReplayAsync(BuildCaptureStartOptions()).ConfigureAwait(false);
+                    if (!res.Ok) CrashReporter.Log($"[MainWindow.Capture] StartReplay failed — {res.Error}");
+                });
+            }
+            return;
+        }
+
+        var runningCards = ViewModel.AllCards.Where(c => c.IsRunning && !c.IsSuspended).ToList();
         if (_autoArmedGamePid > 0 && !IsPidRunning(_autoArmedGamePid))
         {
             CrashReporter.Log($"[MainWindow.Capture] Detected game '{_autoArmedGameName}' (PID {_autoArmedGamePid}) exited");
             _autoArmedGamePid = 0;
             _autoArmedGameName = null;
+            _autoArmedGameStore = null;
         }
-        if (!rhiRunning && _autoArmedGamePid == 0)
+        if (runningCards.Count == 0 && _autoArmedGamePid == 0)
         {
             var fg = ForegroundGameResolver.Resolve(ViewModel.AllCards);
             if (fg?.Card != null && fg.ProcessId > 0)
             {
                 _autoArmedGamePid = fg.ProcessId;
                 _autoArmedGameName = fg.Card.GameName;
+                _autoArmedGameStore = fg.Card.Source ?? "";
                 CrashReporter.Log($"[MainWindow.Capture] Detected foreground library game '{_autoArmedGameName}' (PID {_autoArmedGamePid})");
             }
         }
 
-        bool anyRunning = rhiRunning || _autoArmedGamePid > 0;
+        string fgMode = _autoArmedGamePid > 0 && !string.IsNullOrEmpty(_autoArmedGameName)
+            ? ViewModel.GetInstantReplayOverride(_autoArmedGameName, _autoArmedGameStore ?? "")
+            : "global";
+        bool anyForcedOff = fgMode == "off"
+            || runningCards.Any(c => ViewModel.GetInstantReplayOverride(c.GameName, c.Source ?? "") == "off");
+        bool anyForcedOn = fgMode == "on"
+            || runningCards.Any(c => ViewModel.GetInstantReplayOverride(c.GameName, c.Source ?? "") == "on");
+        bool anyRunning = runningCards.Count > 0 || _autoArmedGamePid > 0;
+
         if (!anyRunning)
             _replayManuallyPaused = false;
-        if (anyRunning && !svc.LastStatus.ReplayArmed && !_replayManuallyPaused)
+
+        bool shouldArm = anyForcedOff
+            ? false
+            : anyForcedOn
+                ? true
+                : st.CaptureReplayEnabled && (!st.CaptureReplayOnlyInGame || anyRunning);
+
+        if (shouldArm && !svc.LastStatus.ReplayArmed && !_replayManuallyPaused)
         {
             _ = Task.Run(async () =>
             {
@@ -588,8 +623,10 @@ public sealed partial class MainWindow
                 if (!res.Ok) CrashReporter.Log($"[MainWindow.Capture] Auto-arm Replay failed — {res.Error}");
             });
         }
-        else if (!anyRunning && svc.LastStatus.ReplayArmed)
+        else if (!shouldArm && svc.LastStatus.ReplayArmed)
         {
+            if (anyForcedOff)
+                CrashReporter.Log("[MainWindow.Capture] Stopping Instant Replay — disabled for running game");
             _ = svc.StopReplayAsync();
         }
     }

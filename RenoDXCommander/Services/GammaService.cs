@@ -16,7 +16,7 @@ internal static class GammaService
     private static readonly ConcurrentDictionary<string, GammaStatus> States = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, DateTime> Retry = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, DateTime> WhiteRetry = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> ResumeWhite = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, DateTime> ResumeWhiteUntil = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Recover = new(StringComparer.OrdinalIgnoreCase);
     private static DispatcherQueueTimer? _timer;
     private static DispatcherQueue? _queue;
@@ -83,7 +83,7 @@ internal static class GammaService
                         foreach (var (key, e) in data)
                         {
                             Entries[key] = e;
-                            if (e.White != null && !e.Options.FollowWindows) ResumeWhite.Add(key);
+                            if (e.White != null && !e.Options.FollowWindows) ResumeWhiteUntil[key] = DateTime.MaxValue;
                             if (e.Lease != null && (e.Options.RestoreOnExit || e.Options.EotfBoost || e.Lease.Boost || !e.Options.AnyEnabled)) Recover.Add(key);
                         }
                     }
@@ -294,8 +294,31 @@ internal static class GammaService
             return (previous.PaperWhiteState, 0);
         try
         {
-            // Wait for the first usable HDR reading, even if the monitor reconnects later.
-            bool resuming = hdr && ResumeWhite.Remove(path);
+            // Wait for the first usable HDR reading after startup or HDR toggle, and allow a short grace
+            // window after HDR returns so Windows' own SDR-slider restore doesn't trigger ExternalChange.
+            bool resuming = false;
+            if (!hdr)
+            {
+                if (entry.White != null && !entry.Options.FollowWindows)
+                    ResumeWhiteUntil[path] = DateTime.MaxValue;
+            }
+            else if (ResumeWhiteUntil.TryGetValue(path, out var until))
+            {
+                var now = DateTime.UtcNow;
+                if (until == DateTime.MaxValue)
+                {
+                    ResumeWhiteUntil[path] = now.AddSeconds(10);
+                    resuming = true;
+                }
+                else if (now <= until)
+                {
+                    resuming = true;
+                }
+                else
+                {
+                    ResumeWhiteUntil.Remove(path);
+                }
+            }
             var result = PaperWhiteEngine.Update(display, entry, hdr, exiting, persist, resuming);
             WhiteRetry.Remove(path);
             if (result.State != previous.PaperWhiteState || result.Nits != previous.WindowsWhiteNits)

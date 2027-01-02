@@ -82,6 +82,7 @@ internal sealed partial class DetailLayoutHost
 
         var overlay = Group();
         AddOverlayRow(overlay, card);
+        AddInstantReplayRow(overlay, card);
         AddDisplayModeRow(overlay, card, openDisplayModes);
 
         var reset = Group();
@@ -310,6 +311,39 @@ internal sealed partial class DetailLayoutHost
         string desc = L("Open the RHI overlay over this game with its hotkey or the controller. When off, the hotkey goes to the game.");
         if (!vm.Settings.RhiOverlayEnabled) desc += " " + L("The overlay is currently off for all games in Settings.");
         AddGameSettingRow(rows, L("RHI overlay"), desc, toggle);
+    }
+
+    private void AddInstantReplayRow(StackPanel rows, GameCardViewModel card)
+    {
+        var vm = _window.ViewModel;
+        string name = card.GameName;
+        string store = card.Source ?? "";
+        string globalLabel = L("Global ({0})", vm.Settings.CaptureReplayEnabled ? L("On") : L("Off"));
+        string[] values = ["global", "on", "off"];
+        string[] labels = [globalLabel, L("On"), L("Off")];
+        var current = vm.GetInstantReplayOverride(name, store);
+        int idx = Array.IndexOf(values, current);
+        var combo = new ComboBox { MinWidth = 160 };
+        foreach (var label in labels) combo.Items.Add(label);
+        combo.SelectedIndex = idx >= 0 ? idx : 0;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(combo, L("Instant Replay"));
+        combo.SelectionChanged += (s, e) =>
+        {
+            if (combo.SelectedIndex < 0 || combo.SelectedIndex >= values.Length) return;
+            try
+            {
+                vm.SetInstantReplayOverride(name, values[combo.SelectedIndex], store);
+                _window.OnInstantReplayGameOverrideChanged();
+            }
+            catch (Exception ex)
+            {
+                CrashReporter.Log($"[DetailLayoutHost.GameSettings] Instant Replay override for '{name}' failed — {ex.Message}");
+            }
+        };
+        string desc = L("Override the global Instant Replay setting while this game is running. Global follows Settings › Capture & Replay.");
+        if (!vm.Settings.CaptureEnabled)
+            desc += " " + L("Gameplay capture is currently off in Settings.");
+        AddGameSettingRow(rows, L("Instant Replay"), desc, combo);
     }
 
     /// <summary>

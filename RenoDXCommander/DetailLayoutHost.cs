@@ -173,7 +173,7 @@ internal sealed partial class DetailLayoutHost
     /// <summary>Tabs in order: Overview, then every section except Components (shown by Overview).</summary>
     // Tabs has its own fixed order; Classic's drag order (DetailSectionOrder) doesn't apply
     private static readonly string[] FixedTabOrder =
-        { OverviewKey, "Extras", "RecommendedMods", "NvidiaProfileDlss", "NvidiaProfileDriver", "NeuralRendering", "Experimental", "Management" };
+        { OverviewKey, "Extras", "NvidiaProfileDlss", "NvidiaProfileDriver", "RecommendedMods", "NeuralRendering", "Experimental", "Management" };
 
     private IEnumerable<string> TabKeys =>
         FixedTabOrder.Where(k => k == OverviewKey || GetContainer(k) != null);

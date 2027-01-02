@@ -425,6 +425,7 @@ public static class GameReportEncoder
             ["keepRsIniUpdated"] = vm.GetKeepRsIniUpdated(gameName, card.Source ?? ""),
             ["rsLoadAsAsi"] = vm.GetRsAsiMode(gameName, card.Source ?? ""),
             ["rhiOverlayOff"] = vm.IsOverlayDisabled(gameName, card.Source ?? ""),
+            ["instantReplayOverride"] = vm.GetInstantReplayOverride(gameName, card.Source ?? ""),
             ["sdrGammaOverride"] = vm.GetGammaOverride(card.GameName, card.Source ?? ""),
             ["displayMode"] = vm.DisplayModesOn ? vm.ActiveDisplayModeName(card) : null,
             ["displayModeItems"] = vm.DisplayModesOn ? vm.DisplayModeStore.ItemsFor(ViewModels.MainViewModel.DisplayModeKey(card)).ToList() : null,

@@ -7011,5 +7011,7 @@
   "Paste your personal Nexus Mods API key from the bottom of the API Keys page. Premium accounts download RenoDX, Luma and Recommended Mods inside RHI. Free accounts open the file download page.": "Füge deinen persönlichen Nexus Mods API-Key unten von der Seite „API Keys“ hier ein. Mit Premium lädst du RenoDX, Luma und empfohlene Mods direkt in RHI herunter. Mit einem kostenlosen Konto öffnet sich die Downloadseite der Datei.",
   "...and {0} more": "...und {0} weitere",
   "Overwrite existing files?": "Vorhandene Dateien überschreiben?",
-  "Some files for {0} already exist in the game folder (likely from a manual install):\n\n{1}\n\nOverwrite them so RHI can manage this mod?": "Einige Dateien für {0} sind bereits im Spielordner vorhanden (vermutlich von einer manuellen Installation):\n\n{1}\n\nÜberschreiben, damit RHI diese Mod verwalten kann?"
+  "Some files for {0} already exist in the game folder (likely from a manual install):\n\n{1}\n\nOverwrite them so RHI can manage this mod?": "Einige Dateien für {0} sind bereits im Spielordner vorhanden (vermutlich von einer manuellen Installation):\n\n{1}\n\nÜberschreiben, damit RHI diese Mod verwalten kann?",
+  "Gameplay capture is currently off in Settings.": "Gameplay-Aufnahme ist derzeit in den Einstellungen ausgeschaltet.",
+  "Override the global Instant Replay setting while this game is running. Global follows Settings › Capture & Replay.": "Überschreibt die globale Instant-Replay-Einstellung, während dieses Spiel läuft. Global folgt Einstellungen › Aufnahme & Replay."
 }

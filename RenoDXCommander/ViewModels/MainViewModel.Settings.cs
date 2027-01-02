@@ -1044,6 +1044,40 @@ public partial class MainViewModel
         SaveNameMappings();
     }
 
+    /// <summary>Per-game Instant Replay override: "global" (follow Settings), "on", or "off".</summary>
+    public string GetInstantReplayOverride(string gameName, string store = "")
+    {
+        var key = GameKey.From(gameName, store).ToKey();
+        if (_instantReplayOverrides.TryGetValue(key, out var val) && val is "on" or "off")
+            return val;
+        return "global";
+    }
+
+    /// <summary>True when any game has a per-game Instant Replay override ("on" or "off").</summary>
+    public bool AnyInstantReplayOverride => _instantReplayOverrides.Count > 0;
+
+    /// <summary>Sets the per-game Instant Replay override ("global", "on", or "off").</summary>
+    public void SetInstantReplayOverride(string gameName, string mode, string store = "")
+    {
+        var key = GameKey.From(gameName, store).ToKey();
+        var norm = (mode ?? "").Trim().ToLowerInvariant();
+        bool changed;
+        if (norm is "on" or "off")
+        {
+            if (_instantReplayOverrides.TryGetValue(key, out var cur) && cur == norm) return;
+            _instantReplayOverrides[key] = norm;
+            changed = true;
+        }
+        else
+        {
+            norm = "global";
+            changed = _instantReplayOverrides.Remove(key);
+        }
+        if (!changed) return;
+        CrashReporter.Log($"[MainViewModel.SetInstantReplayOverride] Instant Replay '{norm}' for '{key}'");
+        SaveNameMappings();
+    }
+
     // ── RTX 40 MFG Unlock ─────────────────────────────────────────────────────
 
     public bool GetRtx40MfgInstalled(string gameName, string store = "")

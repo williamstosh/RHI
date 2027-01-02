@@ -139,7 +139,7 @@ RHI.Cli game remove "<game>" [--uninstall-components]      # take a game out of 
 RHI.Cli game uninstall "<game>" [--keep-folder] [--ask-in-steam] --force    # uninstall the game itself, often with no further question (only when the user asked for it)
 RHI.Cli game set-folder "<game>" "<path>" [--move-mods]    # change its install folder
 RHI.Cli game reset-folder "<game>" [--move-mods]           # back to the detected folder
-RHI.Cli game overrides "<game>" [--exe <path>|auto] [--api ddraw|glide|dx8..dx12|vulkan|opengl|auto] [--bitness 32|64|auto] [--gamma-override auto|always|never]
+RHI.Cli game overrides "<game>" [--exe <path>|auto] [--api ddraw|glide|dx8..dx12|vulkan|opengl|auto] [--bitness 32|64|auto] [--gamma-override auto|always|never] [--instant-replay global|on|off]
 RHI.Cli game overrides "<game>" --exclude-updates dxvk,luma # Update All leaves these alone in this game; --include-updates undoes it
 RHI.Cli game graphics "<game>"                              # Inspect converter receipts, files, executables and NR Nexus Bridge
 RHI.Cli game graphics "<game>" --action preview --route dxvk --api dx8 --exe Game.exe --variant stable

@@ -437,7 +437,17 @@ public sealed partial class MainWindow
         var gammaOpt = ControlCommands.OptValue(request.Options, "gamma-override");
         var gamma = gammaOpt == null ? null : ControlCommands.ParseGammaOverride(gammaOpt);
         if (gammaOpt != null && gamma == null) return ControlErrors.Usage("Use auto, always or never for gamma-override.");
-        bool changing = gamma != null || exeOpt != null || apiOpt != null || bitOpt != null || excludeOpt != null || includeOpt != null;
+        var replayOpt = ControlCommands.OptValue(request.Options, "instant-replay");
+        string? replayMode = null;
+        if (replayOpt != null)
+        {
+            var lower = replayOpt.Trim().ToLowerInvariant();
+            if (lower is "global" or "auto" or "default") replayMode = "global";
+            else if (lower is "on" or "true" or "1") replayMode = "on";
+            else if (lower is "off" or "false" or "0" or "disabled") replayMode = "off";
+            else return ControlErrors.Usage("Use global, on or off for instant-replay.");
+        }
+        bool changing = gamma != null || replayMode != null || exeOpt != null || apiOpt != null || bitOpt != null || excludeOpt != null || includeOpt != null;
         var (card, error) = await FindControlGameAsync(request, needsFolder: apiOpt != null || bitOpt != null);
         if (error != null) return error;
         if (!changing) return ControlReply.Success(OverridesResult(card, changed: false));
@@ -514,6 +524,12 @@ public sealed partial class MainWindow
                 ViewModel.SetGammaOverride(card.GameName, gamma, card.Source ?? "");
                 changed = true;
             }
+            if (replayMode != null && replayMode != ViewModel.GetInstantReplayOverride(card.GameName, card.Source ?? ""))
+            {
+                ViewModel.SetInstantReplayOverride(card.GameName, replayMode, card.Source ?? "");
+                OnInstantReplayGameOverrideChanged();
+                changed = true;
+            }
             if (api != null) { await _detailPanelBuilder.ApplyApiOverrideAsync(card, card.GameName, api, rebuildNow: false); changed = true; }
             if (changed)
             {
@@ -559,6 +575,7 @@ public sealed partial class MainWindow
             ["bitness"] = _detailPanelBuilder.GetBitnessDisplay(card),
             ["effectiveBitness"] = card.Is32Bit ? 32 : 64,
             ["gammaOverride"] = ViewModel.GetGammaOverride(card.GameName, card.Source ?? ""),
+            ["instantReplay"] = ViewModel.GetInstantReplayOverride(card.GameName, card.Source ?? ""),
             ["excludedFromUpdateAll"] = JsonNames(UpdateAllSwitches(card).Where(s => s.IsExcluded()).Select(s => s.Component).ToList()),
         };
         if (removed is { Count: > 0 }) result["uninstalled"] = JsonNames(removed);

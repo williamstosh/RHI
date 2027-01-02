@@ -66,7 +66,7 @@ public partial record PipeCommand(ControlRequest? Request, TimeSpan Timeout, str
                     or "--default-sr-scale" or "--default-rr-scale" or "--global-bg-fps" or "--reshade-banner" or "--check-dxvk" or "--check-luma" or "--luma-repo"
                     or "--ad-shape" or "--ad-left" or "--ad-left-buffer" or "--ad-right" or "--ad-right-buffer"
                     or "--screenshot-provider" or "--pictures-folder" or "--capture-preset" or "--capture-method" or "--capture-audio-channels"
-                    or "--sdr-gamma" or "--gamma" or "--black-floor" or "--pause-for-hdr" or "--restore-on-exit" or "--gamma-override"
+                    or "--sdr-gamma" or "--gamma" or "--black-floor" or "--pause-for-hdr" or "--restore-on-exit" or "--gamma-override" or "--instant-replay"
                     or "--eotf-boost" or "--boost-strength" or "--boost-peak" or "--boost-roll-off"
                     or "--paper-white" or "--follow-windows"
                     or "--as" or "--exe" or "--api" or "--bitness" or "--exclude-updates" or "--include-updates"
@@ -110,6 +110,9 @@ public partial record PipeCommand(ControlRequest? Request, TimeSpan Timeout, str
         if (extraOpts.ContainsKey("gamma-override")
             && (command != "game" || !string.Equals(rest.FirstOrDefault(), "overrides", StringComparison.OrdinalIgnoreCase)))
             return Invalid("Use game overrides <game> to set --gamma-override.");
+        if (extraOpts.ContainsKey("instant-replay")
+            && (command != "game" || !string.Equals(rest.FirstOrDefault(), "overrides", StringComparison.OrdinalIgnoreCase)))
+            return Invalid("Use game overrides <game> to set --instant-replay.");
         ControlRequest? request = ParseRequest(command, rest, store, flagAll, flagClear, setValues, extraOpts);
         if (request == null) return Invalid($"Wrong arguments for '{command}'. Quote a game name that has spaces.");
         if (extraOpts.ContainsKey("crcgi-cascades") || extraOpts.ContainsKey("crcgi-probe-density"))

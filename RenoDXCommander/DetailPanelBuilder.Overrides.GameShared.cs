@@ -314,6 +314,13 @@ public partial class DetailPanelBuilder
             _window.RefreshOverlayPassthrough();
         }
 
+        // Reset Instant Replay override back to Global
+        if (vm.GetInstantReplayOverride(name, store) != "global")
+        {
+            vm.SetInstantReplayOverride(name, "global", store);
+            _window.OnInstantReplayGameOverrideChanged();
+        }
+
         CrashReporter.Log($"[DetailPanelBuilder.ResetGameSettings] Settings reset for: {name}");
 
         // Name back to the detected one, last: a rename reloads the library, which must not happen in the middle of this

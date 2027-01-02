@@ -83,7 +83,7 @@ public static partial class McpServer
             }
             case "rhi_game_overrides":
                 return Missing("game") is { } e1 ? (null, QuickTimeout, e1)
-                    : (Request("game-overrides", Options("exe", "api", "bitness", "gamma-override", "exclude-updates", "include-updates", "force")), QuickTimeout, null);
+                    : (Request("game-overrides", Options("exe", "api", "bitness", "gamma-override", "instant-replay", "exclude-updates", "include-updates", "force")), QuickTimeout, null);
 
             case "rhi_recommended_mods":
             {
@@ -202,6 +202,7 @@ public static partial class McpServer
             ("api", "string", "'auto', 'ddraw', 'glide', 'dx8' to 'dx12', 'vulkan' or 'opengl'", false),
             ("bitness", "string", "'32', '64' or 'auto'", false),
             ("gamma-override", "string", "For enabled monitors, 'auto', 'always' apply SDR gamma or 'never' apply it in this game", false),
+            ("instant-replay", "string", "'global' (follow Settings), 'on' (always arm for this game), or 'off' (disable Instant Replay for this game)", false),
             ("exclude-updates", "string", "Comma-separated components Update All and automatic updates leave alone in this game: reshade, renodx, relimiter, display-commander, optiscaler, re-framework, dxvk, luma", false),
             ("include-updates", "string", "Comma-separated components to update again", false),
             ("force", "boolean", "Go ahead when the change uninstalls ReShade or other components", false)));

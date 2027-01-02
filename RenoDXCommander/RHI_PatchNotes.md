@@ -13,10 +13,12 @@
 
 ### Changes
 
+- **Per-game Instant Replay override.** Each game's **Game Settings** cog (under **Overlay and display**) now has an **Instant Replay** selector (**Global**, **On**, or **Off**) so you can disable Instant Replay for a specific game when it's on globally, or turn it on for a specific game even when it's off globally. Also available via `RHI.Cli` (`game overrides <game> --instant-replay global|on|off`) and MCP (`rhi_game_overrides`).
 - **Spotlight.** Management now sits beside the Tune this game heading. Recommended Mods appears last in the grid when available.
 
 ### Bug Fixes
 
+- **Fixed SDR gamma correction turning off after a Windows restart.** RHI now handles `WM_ENDSESSION` so restarting or shutting down Windows restores the display calibration cleanly instead of leaving a recovery lease that disabled SDR gamma on the next boot. Also added a short grace window after HDR reconnects so Windows restoring its own SDR slider doesn't reset manual SDR paper white back to Follow Windows.
 - **Fixed 5.1 surround AAC recordings falling back to stereo (#311).** Windows' Media Foundation AAC encoder requires profile level `0x2A`, no channel mask on the compressed output type, and valid 6-channel bitrates (320 / 480 kbps). 5.1 AAC now encodes in true 5.1 instead of silently dropping back to stereo.
 - **Fixed silent recordings when Dolby Atmos for Home Theater / Windows Spatial Sound is active (#311).** Standard device-level WASAPI loopback outputs silence when Spatial Sound is active; RHI now detects active Spatial Sound (or loopback init failures) and switches to Windows Process Loopback so games still record with audio while keeping Atmos enabled.
 - **Fixed swapped red and blue colours in SDR-tonemapped HDR screenshots (#322).** When taking an RHI screenshot on an HDR display with HDR recording set to **Tonemap to SDR** (or **Off**), WIC's PNG encoder silently negotiated `24bppRGB` to `24bppBGR`, swapping red and blue channels (turning skies orange and red objects blue). RHI now writes `24bppBGR` explicitly.
