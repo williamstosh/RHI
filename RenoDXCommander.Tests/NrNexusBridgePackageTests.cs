@@ -50,7 +50,7 @@ public sealed partial class NrNexusBridgePackageTests(ITestOutputHelper output) 
     private static byte[] Encode(object value) => JsonSerializer.SerializeToUtf8Bytes(value, Json);
 
     // Synthetic Win32 version resources. No real runtime, executable code or DLL load.
-    private static byte[] VersionInfo(string original, bool dxvk, string productVersion)
+    private static byte[] VersionInfo(string original, bool dxvk, string productVersion, string? productName = null)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode);
@@ -84,7 +84,7 @@ public sealed partial class NrNexusBridgePackageTests(ITestOutputHelper output) 
                 Value("FileVersion", productVersion);
                 Value("ProductVersion", productVersion);
                 Value("OriginalFilename", original);
-                Value("ProductName", dxvk ? "DXVK" : "NR Nexus");
+                Value("ProductName", productName ?? (dxvk ? "DXVK" : "NR Nexus"));
                 if (dxvk) Value("FileDescription", "Direct3D 9 Runtime");
             }));
             Block("VarFileInfo", 0, true, () => Block("Translation", 4, false, () =>
@@ -96,10 +96,21 @@ public sealed partial class NrNexusBridgePackageTests(ITestOutputHelper output) 
         return stream.ToArray();
     }
 
-    private byte[] Pe(string filename, bool x86 = false, bool host = false, string? fault = null, string[]? exports = null,
-        bool dxvk = false, string? import = null, string productVersion = Version)
+    internal static byte[] AddonImage(string version, string productName = "NR Nexus")
     {
-        var bytes = File.ReadAllBytes(_images.Image(Path.GetFileName(filename), [], x64: !x86));
+        using var images = new LegacyGraphicsApiDetectionTests();
+        return PeImage(images, NrNexusService.Addon64, productVersion: version, productName: productName);
+    }
+
+    private byte[] Pe(string filename, bool x86 = false, bool host = false, string? fault = null, string[]? exports = null,
+        bool dxvk = false, string? import = null, string productVersion = Version) =>
+        PeImage(_images, filename, x86, host, fault, exports, dxvk, import, productVersion);
+
+    private static byte[] PeImage(LegacyGraphicsApiDetectionTests images, string filename, bool x86 = false,
+        bool host = false, string? fault = null, string[]? exports = null,
+        bool dxvk = false, string? import = null, string productVersion = Version, string? productName = null)
+    {
+        var bytes = File.ReadAllBytes(images.Image(Path.GetFileName(filename), [], x64: !x86));
         void Word(int p, int v) => BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(p), (ushort)v);
         void Dword(int p, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(p), v);
         void Put(int p, string text) => Encoding.ASCII.GetBytes(text, bytes.AsSpan(p));
@@ -125,7 +136,7 @@ public sealed partial class NrNexusBridgePackageTests(ITestOutputHelper output) 
             Word(0x20e, 1); Dword(0x210, 16); Dword(0x214, 0x80000018);
             Word(0x226, 1); Dword(0x228, 1); Dword(0x22c, 0x80000030);
             Word(0x23e, 1); Dword(0x240, 0x409); Dword(0x244, 0x48);
-            var version = VersionInfo(Path.GetFileName(filename), dxvk, productVersion);
+            var version = VersionInfo(Path.GetFileName(filename), dxvk, productVersion, productName);
             Dword(0x248, 0x1100); Dword(0x24c, (uint)version.Length);
             version.CopyTo(bytes, 0x300);
         }

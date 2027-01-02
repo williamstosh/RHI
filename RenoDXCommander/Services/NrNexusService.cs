@@ -113,14 +113,29 @@ public partial class NrNexusService
         ? Path.Combine(NrNexusBridgeInstall.InstalledRoot(installPath), NrNexusBridgeInstall.Carrier)
         : ModInstallService.GetAddonDeployPath(installPath);
 
-    /// <summary>
-    /// True when NR Nexus is installed in this game's addon folder (both <c>renodx-dlss5.addon64</c>
-    /// and the <c>NR-Nexus\</c> companion folder exist — distinguishes it from DLSS5 Tool).
-    /// </summary>
+    // All branded Nexus releases embed this ProductName in the PE version resource.
+    // The shared filename, an old install receipt and a leftover runtime folder
+    // cannot identify the addon by themselves.
+    internal static bool IsNexusAddon(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            return string.Equals(System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductName,
+                "NR Nexus", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            CrashReporter.Log($"[NrNexusService.IsNexusAddon] Could not read '{path}': {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>True when the real Nexus addon and its companion folder exist, or its Bridge is installed.</summary>
     public static bool IsInstalledIn(string installPath) =>
         !string.IsNullOrEmpty(installPath)
         && (NrNexusBridgeInstall.IsPresent(installPath) ? NrNexusBridgeInstall.IsInstalled(installPath)
-            : File.Exists(Path.Combine(AddonDir(installPath), Addon64))
+            : IsNexusAddon(Path.Combine(AddonDir(installPath), Addon64))
               && Directory.Exists(Path.Combine(AddonDir(installPath), CompanionFolder)));
 
     /// <summary>True when RHI recorded an NR Nexus install in <c>rhi_install.txt</c>.</summary>
@@ -513,6 +528,14 @@ public partial class NrNexusService
             foreach (var component in manifest.Components.Where(c => !c.Key.Equals(Component, StringComparison.OrdinalIgnoreCase)))
                 foreach (var rel in component.Value.Files) otherOwners.Add(rel.Replace('/', '\\'));
 
+        // Old DLSS5 Tool receipts can survive even when the actual addon was
+        // manually replaced with Nexus. Only that known shared filename may be
+        // recovered by its real product identity, not arbitrary foreign paths.
+        bool legacyAddonClaimOnly = manifest != null && manifest.Components
+            .Where(c => !c.Key.Equals(Component, StringComparison.OrdinalIgnoreCase)
+                && c.Value.Files.Any(f => f.Equals(Addon64, StringComparison.OrdinalIgnoreCase)))
+            .All(c => c.Key.Equals("Dlss5Tool", StringComparison.OrdinalIgnoreCase));
+        var staleClaims = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tx = new NrNexusInstallTransaction(message => _crashReporter.Log(message));
         try
         {
@@ -520,9 +543,27 @@ public partial class NrNexusService
             {
                 var dst = FileHelper.SafeCombine(addonDir, rel)
                     ?? throw new IOException($"Invalid NR Nexus payload path '{rel}'.");
-                // Another component's files are not disposable Nexus dependencies.
-                if (otherOwners.Contains(rel.Replace('/', '\\')))
-                    throw new IOException($"NR Nexus payload conflicts with another RHI component: '{rel}'.");
+                // A surviving foreign file still belongs to its component. A missing file
+                // has only a stale claim; transfer that path when publishing the new receipt.
+                var normalized = rel.Replace('/', '\\');
+                if (otherOwners.Contains(normalized))
+                {
+                    if (legacyAddonClaimOnly && normalized.Equals(Addon64, StringComparison.OrdinalIgnoreCase)
+                        && IsNexusAddon(dst))
+                    {
+                        staleClaims.Add(normalized);
+                    }
+                    else
+                    {
+                        try
+                        {
+                            File.GetAttributes(dst);
+                            throw new IOException($"NR Nexus payload conflicts with another RHI component: '{rel}'.");
+                        }
+                        catch (FileNotFoundException) { staleClaims.Add(normalized); }
+                        catch (DirectoryNotFoundException) { staleClaims.Add(normalized); }
+                    }
+                }
                 tx.Copy(src, dst);
             }
             tx.WriteMarker(MarkerPath(installPath), version, pinned);
@@ -538,7 +579,7 @@ public partial class NrNexusService
             }
 
             // Publish the shared manifest last, keeping other components' records in place.
-            if (!RhiInstallManifest.TrySetComponent(installPath, Component, tracked))
+            if (!RhiInstallManifest.TrySetComponent(installPath, Component, tracked, staleClaims))
                 throw new IOException("Couldn't record NR Nexus in the RHI install manifest.");
         }
         catch (Exception installFailure)
@@ -557,6 +598,12 @@ public partial class NrNexusService
     private static bool WantsVersion(string installPath, string? version)
     {
         if (string.IsNullOrEmpty(version) || !IsRhiInstalled(installPath)) return false;
+        if (!NrNexusBridgeInstall.IsPresent(installPath))
+        {
+            var addon = Path.Combine(AddonDir(installPath), Addon64);
+            // Repair a missing owned file, but an actual foreign addon is not ours to update.
+            if (File.Exists(addon) && !IsNexusAddon(addon)) return false;
+        }
         var (installed, pinned) = ReadMarker(installPath);
         return string.IsNullOrEmpty(pinned) && !string.Equals(installed, version, StringComparison.OrdinalIgnoreCase);
     }
@@ -712,6 +759,8 @@ public partial class NrNexusService
             {
                 var full = FileHelper.SafeCombine(addonDir, rel);
                 if (full == null) continue;
+                if (rel.Equals(Addon64, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(full) && !IsNexusAddon(full)) continue;
                 try { if (File.Exists(full)) File.Delete(full); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

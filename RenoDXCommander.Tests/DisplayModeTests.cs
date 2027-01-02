@@ -235,7 +235,7 @@ public class DisplayModeTests : IDisposable
         File.AppendAllText(ReShadeIni, "[RenoDX.DLSS5]\nNRHdrPeakNits=1200\nNRHdrBackend=2\n");
         var addonDir = NrNexusService.AddonDir(_dir);
         Directory.CreateDirectory(Path.Combine(addonDir, "NR-Nexus"));
-        File.WriteAllText(Path.Combine(addonDir, NrNexusService.Addon64), "");
+        File.WriteAllBytes(Path.Combine(addonDir, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage("3.0.0"));
         Assert.True(NrNexusService.WriteRhiPeakNits(_dir, 850));
         var store = new DisplayModeStore();
         var itemKey = DisplayModeItemKeys.NexusPeakNits;
@@ -268,7 +268,7 @@ public class DisplayModeTests : IDisposable
         Assert.False(File.Exists(ReShadeIni));
         var addonDir = NrNexusService.AddonDir(_dir);
         Directory.CreateDirectory(Path.Combine(addonDir, "NR-Nexus"));
-        File.WriteAllText(Path.Combine(addonDir, NrNexusService.Addon64), "");
+        File.WriteAllBytes(Path.Combine(addonDir, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage("3.0.0"));
         Assert.True(NrNexusService.WriteRhiPeakNits(_dir, 0));
         Assert.False(File.Exists(ReShadeIni));
         Assert.True(NrNexusService.WriteRhiPeakNits(_dir, 10000));
@@ -330,7 +330,7 @@ public class DisplayModeTests : IDisposable
     {
         var addonDir = NrNexusService.AddonDir(_dir);
         Directory.CreateDirectory(Path.Combine(addonDir, "NR-Nexus"));
-        File.WriteAllText(Path.Combine(addonDir, NrNexusService.Addon64), "");
+        File.WriteAllBytes(Path.Combine(addonDir, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage("3.0.0"));
         File.WriteAllText(ReShadeIni, $"[RenoDX.DLSS5]\nNRHdrPeakNits=1200\nNRHdrRhiPeakNits={invalid}\nNRHdrBackend=2\n");
         Assert.Null(NrNexusService.ReadRhiPeakNits(_dir));
         Assert.True(NrNexusService.WriteRhiPeakNits(_dir, target));
@@ -346,7 +346,7 @@ public class DisplayModeTests : IDisposable
     {
         var addonDir = NrNexusService.AddonDir(_dir);
         Directory.CreateDirectory(Path.Combine(addonDir, "NR-Nexus"));
-        File.WriteAllText(Path.Combine(addonDir, NrNexusService.Addon64), "");
+        File.WriteAllBytes(Path.Combine(addonDir, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage("3.0.0"));
         Assert.True(NrNexusService.WriteRhiPeakNits(_dir, 850));
         using var shared = File.Open(ReShadeIni, FileMode.Open, FileAccess.Read, FileShare.Read);
         Assert.False(NrNexusService.WriteRhiPeakNits(_dir, 1200));

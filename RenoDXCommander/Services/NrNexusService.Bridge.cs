@@ -11,6 +11,7 @@ public partial class NrNexusService
     internal static string? InstalledConfigVersion(string installPath)
     {
         if (NrNexusBridgeInstall.IsPresent(installPath)) return NrNexusBridgeInstall.ReadVersion(installPath);
+        if (!IsInstalledIn(installPath)) return null;
         try
         {
             var record = Path.Combine(AddonDir(installPath), CompanionFolder, "VERSION.txt");

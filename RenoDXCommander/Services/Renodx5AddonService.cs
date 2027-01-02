@@ -177,11 +177,16 @@ public class Renodx5AddonService
     {
         if (string.IsNullOrEmpty(installPath)) return;
         var deployDir = ModInstallService.GetAddonDeployPath(installPath);
-        TryDelete(Path.Combine(deployDir, DeployFileName), "Renodx5AddonService.Uninstall");
+        var addonPath = Path.Combine(deployDir, DeployFileName);
+        if (IsLegacyAddon(addonPath)) TryDelete(addonPath, "Renodx5AddonService.Uninstall");
 
         // Use ownership tracking — only remove nvngx_dlssnr.dll if Dlss5Tool is the last owner
         if (!RhiInstallManifest.RemoveSharedFileOwner(installPath, "nvngx_dlssnr.dll", "Dlss5Tool"))
+        {
+            // The shared DLL may remain, but the removed add-on no longer owns its files.
+            if (!IsLegacyAddon(addonPath)) RhiInstallManifest.RemoveComponent(installPath, "Dlss5Tool");
             return; // another component still needs it
+        }
 
         var nrDllPath = Path.Combine(installPath, "nvngx_dlssnr.dll");
         var sentinel  = nrDllPath + ".original";
@@ -207,13 +212,15 @@ public class Renodx5AddonService
         }
 
         // Clear Dlss5Tool component record from rhi_install.txt
-        Models.RhiInstallManifest.RemoveComponent(installPath, "Dlss5Tool");
+        if (!IsLegacyAddon(addonPath)) Models.RhiInstallManifest.RemoveComponent(installPath, "Dlss5Tool");
     }
+
+    internal static bool IsLegacyAddon(string path) => File.Exists(path) && !NrNexusService.IsNexusAddon(path);
 
     public bool IsInstalledIn(string installPath)
     {
         if (string.IsNullOrEmpty(installPath)) return false;
-        return File.Exists(Path.Combine(ModInstallService.GetAddonDeployPath(installPath), DeployFileName));
+        return IsLegacyAddon(Path.Combine(ModInstallService.GetAddonDeployPath(installPath), DeployFileName));
     }
 
     /// <summary>
@@ -541,11 +548,14 @@ public class Renodx5AddonService
                     var deployDir = ModInstallService.GetAddonDeployPath(game.InstallPath!);
                     var dest      = Path.Combine(deployDir, deployFileName);
                     var destRoot  = Path.Combine(game.InstallPath!, deployFileName);
-                    bool inDeploy = File.Exists(dest);
-                    bool inRoot   = !dest.Equals(destRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(destRoot);
+                    // Stock DLSS5 Tool shares its filename with Nexus. A historical
+                    // tracked entry must never authorize overwriting a real Nexus addon.
+                    bool isSfAddon = string.Equals(deployFileName, SfDeployFileName, StringComparison.OrdinalIgnoreCase);
+                    bool inDeploy = isSfAddon ? File.Exists(dest) : IsLegacyAddon(dest);
+                    bool inRoot   = !dest.Equals(destRoot, StringComparison.OrdinalIgnoreCase)
+                        && (isSfAddon ? File.Exists(destRoot) : IsLegacyAddon(destRoot));
 
                     // Also check zzz-prefixed variant for SF addon (load order rename)
-                    bool isSfAddon = string.Equals(deployFileName, SfDeployFileName, StringComparison.OrdinalIgnoreCase);
                     string? zzzDest     = isSfAddon ? Path.Combine(deployDir, SfZzzDeployFileName) : null;
                     string? zzzDestRoot = isSfAddon ? Path.Combine(game.InstallPath!, SfZzzDeployFileName) : null;
                     bool inZzzDeploy = zzzDest != null && File.Exists(zzzDest);

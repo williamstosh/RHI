@@ -912,7 +912,7 @@ public class AddonPackService : IAddonPackService
                     if (staged == null || !File.Exists(staged)) continue;
 
                     var dest = FileHelper.SafeCombine(gamePath, trackedFile);
-                    if (dest == null || !File.Exists(dest) || IsBridgeAddon(gamePath, dest)) continue;
+                    if (dest == null || !File.Exists(dest) || IsBridgeAddon(gamePath, dest) || IsNativeNexusAddon(dest)) continue;
 
                     try
                     {
@@ -988,6 +988,12 @@ public class AddonPackService : IAddonPackService
             .FirstOrDefault(path => IsBridgeFrontendName(Path.GetFileName(path)));
         return FileHelper.SafeCombine(root, tracked);
     }
+
+    // Global add-on synchronization must not replace the actual Nexus product
+    // just because a legacy deployment record uses the same filename.
+    internal static bool IsNativeNexusAddon(string destination) =>
+        Path.GetFileName(destination).Equals(NrNexusService.Addon64, StringComparison.OrdinalIgnoreCase)
+        && NrNexusService.IsNexusAddon(destination);
 
     internal static bool IsBridgeAddon(string installPath, string destination)
     {
@@ -1164,7 +1170,7 @@ public class AddonPackService : IAddonPackService
             }
 
             var destFile = Path.Combine(deployDir, deployName + ext);
-            if (IsBridgeAddon(installPath, destFile)) continue;
+            if (IsBridgeAddon(installPath, destFile) || IsNativeNexusAddon(destFile)) continue;
             try
             {
                 // File.Copy keeps the source's modified time, so same size + time means this copy is already current.

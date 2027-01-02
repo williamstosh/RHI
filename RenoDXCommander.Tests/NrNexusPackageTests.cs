@@ -105,7 +105,8 @@ public sealed class NrNexusPackageTests : IDisposable
             (Intel, intelVersion + isolation, "intel", "lib/libxess_fg.dll"),
             (Maxine, "maxine" + isolation, "maxine", "model.dll"),
         };
-        var files = data.Select(x => (x.Path, Bytes: Encoding.UTF8.GetBytes(x.Content))).ToArray();
+        var files = data.Select(x => (x.Path, Bytes: x.Path == NrNexusService.Addon64
+            ? NrNexusBridgePackageTests.AddonImage(version) : Encoding.UTF8.GetBytes(x.Content))).ToArray();
         var rows = data.Select((x, i) => new NrNexusPackage.Row(x.Path,
             x.Path == Notice ? "NR-Nexus/" + x.Path : x.Path,
             files[i].Bytes.Length, Hash(files[i].Bytes), x.Source, x.Entry)).ToArray();
@@ -336,6 +337,122 @@ public sealed class NrNexusPackageTests : IDisposable
         foreach (var row in fixture.Rows.Where(r => r.Path != Fx))
             Assert.Equal(Hash(Path.Combine(game1, row.Destination)), Hash(Path.Combine(game2, row.Destination)));
         Assert.Equal(r.Version, NrNexusService.ReadMarker(game2).Installed);
+    }
+
+    [Theory]
+    [InlineData("2.3.0")]
+    [InlineData("3.0.0")]
+    public async Task MissingLegacyAddonClaimTransfersOnlyThatPath_ExistingForeignAddonStillConflicts(string version)
+    {
+        var fixture = Make(version, isolation: "legacy-owner");
+        var stage = Path.Combine(_root, "staged");
+        await Resolver(Path.Combine(_root, "cache")).Stage(fixture.Release, stage);
+        using var client = new HttpClient(_transport, disposeHandler: false);
+        var service = new NrNexusService(client, new NullReporter(), null!);
+        var game = Directory.CreateDirectory(Path.Combine(_root, "game")).FullName;
+        var legacy = NrNexusService.Addon64;
+        const string shared = "nvngx_dlssnr.dll";
+        Write(Path.Combine(game, shared), "shared NR");
+        Write(Path.Combine(game, "player.ini"), "other component");
+        RhiInstallManifest.SetComponent(game, "Dlss5Tool", [legacy, shared]);
+        RhiInstallManifest.SetComponent(game, "OtherComponent", ["player.ini"]);
+        RhiInstallManifest.AddSharedFileOwner(game, shared, "Dlss5Tool");
+        RhiInstallManifest.AddSharedFileOwner(game, shared, "OptiScaler");
+
+        // A genuine surviving legacy addon still requires the normal removal flow.
+        File.WriteAllBytes(Path.Combine(game, legacy), NrNexusBridgePackageTests.AddonImage("0.2026.1020.1459", ""));
+        Assert.Throws<IOException>(() => service.Install(game, null, stage, version));
+        Assert.Equal("0.2026.1020.1459", System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(game, legacy)).ProductVersion);
+        Assert.Contains(legacy, RhiInstallManifest.GetComponentFiles(game, "Dlss5Tool"));
+
+        // The same historical receipt is stale once the file has gone.
+        File.Delete(Path.Combine(game, legacy));
+        service.Install(game, null, stage, version);
+        Assert.Equal(Hash(Path.Combine(stage, legacy)), Hash(Path.Combine(game, legacy)));
+        Assert.Equal(new[] { shared }, RhiInstallManifest.GetComponentFiles(game, "Dlss5Tool"));
+        Assert.Contains(legacy, RhiInstallManifest.GetComponentFiles(game, NrNexusService.Component));
+        Assert.Equal("shared NR", File.ReadAllText(Path.Combine(game, shared)));
+        Assert.Contains("OptiScaler", RhiInstallManifest.Read(game)!.SharedFiles[shared]);
+        Assert.Equal("other component", File.ReadAllText(Path.Combine(game, "player.ini")));
+
+        // A subsequent install must not rediscover an owner of the newly created Nexus file.
+        service.Install(game, null, stage, version);
+        Assert.Equal(version, NrNexusService.ReadMarker(game).Installed);
+    }
+
+    [Theory]
+    [InlineData("2.3.0")]
+    [InlineData("3.0.0")]
+    public async Task ActualAddonIdentityWinsOverStaleProviderReceiptAndCompanionFolder(string version)
+    {
+        var fixture = Make(version, isolation: "identity");
+        var stage = Path.Combine(_root, "stage");
+        await Resolver(Path.Combine(_root, "cache")).Stage(fixture.Release, stage);
+        using var client = new HttpClient(_transport, disposeHandler: false);
+        var service = new NrNexusService(client, new NullReporter(), null!);
+        var game = Directory.CreateDirectory(Path.Combine(_root, "game")).FullName;
+        var addon = Path.Combine(game, NrNexusService.Addon64);
+        Directory.CreateDirectory(Path.Combine(game, NrNexusService.CompanionFolder));
+        Write(Path.Combine(game, NrNexusService.CompanionFolder, "VERSION.txt"), "Version: " + version);
+        RhiInstallManifest.SetComponent(game, "Dlss5Tool", [NrNexusService.Addon64]);
+        var old = NrNexusBridgePackageTests.AddonImage("0.2026.1020.1459", "");
+
+        File.WriteAllBytes(addon, old);
+        Assert.False(NrNexusService.IsInstalledIn(game));
+        Assert.Null(NrNexusService.InstalledConfigVersion(game));
+        Assert.True(Renodx5AddonService.IsLegacyAddon(addon));
+        Assert.False(AddonPackService.IsNativeNexusAddon(addon));
+
+        // A real manual Nexus install under the old filename is not Lecram,
+        // although the old record says so. Its official resource is enough.
+        File.Copy(Path.Combine(stage, NrNexusService.Addon64), addon, overwrite: true);
+        Assert.True(NrNexusService.IsInstalledIn(game));
+        Assert.Equal(version, NrNexusService.InstalledConfigVersion(game));
+        Assert.False(Renodx5AddonService.IsLegacyAddon(addon));
+        Assert.True(AddonPackService.IsNativeNexusAddon(addon));
+        service.Install(game, null, stage, version);
+        Assert.DoesNotContain(NrNexusService.Addon64, RhiInstallManifest.GetComponentFiles(game, "Dlss5Tool"));
+        Assert.Contains(NrNexusService.Addon64, RhiInstallManifest.GetComponentFiles(game, NrNexusService.Component));
+
+        // If the actual file was later replaced by Lecram, the old Nexus
+        // receipt must not cause its uninstaller to delete that foreign file.
+        File.WriteAllBytes(addon, old);
+        service.Uninstall(game);
+        Assert.Equal(old, File.ReadAllBytes(addon));
+    }
+
+    [Fact]
+    public async Task NormalLegacyRemovalWithSharedNrRuntimeAllowsNexusInstall()
+    {
+        var fixture = Make("3.0.0", isolation: "legacy-uninstall");
+        var stage = Path.Combine(_root, "staged");
+        await Resolver(Path.Combine(_root, "cache")).Stage(fixture.Release, stage);
+        using var client = new HttpClient(_transport, disposeHandler: false);
+        var service = new NrNexusService(client, new NullReporter(), null!);
+        var legacyService = new Renodx5AddonService(client, new NullReporter(), null!,
+            new DlssStreamlineService(client), new Releases());
+        var game = Directory.CreateDirectory(Path.Combine(_root, "game")).FullName;
+        const string shared = "nvngx_dlssnr.dll";
+        var legacy = NrNexusService.Addon64;
+        File.WriteAllBytes(Path.Combine(game, legacy), NrNexusBridgePackageTests.AddonImage("0.2026.1020.1459", ""));
+        Write(Path.Combine(game, shared), "shared NR");
+        Write(Path.Combine(game, shared + ".original"), "");
+        RhiInstallManifest.SetComponent(game, "Dlss5Tool", [legacy, shared]);
+        RhiInstallManifest.AddSharedFileOwner(game, shared, "Dlss5Tool");
+        RhiInstallManifest.AddSharedFileOwner(game, shared, "OptiScaler");
+
+        // RHI's existing Previous-provider replacement uses this real uninstall service.
+        legacyService.Uninstall(game);
+        Assert.False(File.Exists(Path.Combine(game, legacy)));
+        Assert.Empty(RhiInstallManifest.GetComponentFiles(game, "Dlss5Tool"));
+        Assert.Equal(new[] { "OptiScaler" }, RhiInstallManifest.Read(game)!.SharedFiles[shared]);
+        Assert.Equal("shared NR", File.ReadAllText(Path.Combine(game, shared)));
+        Assert.True(File.Exists(Path.Combine(game, shared + ".original")));
+
+        service.Install(game, null, stage, "3.0.0");
+        Assert.Equal(Hash(Path.Combine(stage, legacy)), Hash(Path.Combine(game, legacy)));
+        Assert.Equal("shared NR", File.ReadAllText(Path.Combine(game, shared)));
+        Assert.Equal(new[] { "OptiScaler" }, RhiInstallManifest.Read(game)!.SharedFiles[shared]);
     }
 
     [Fact]

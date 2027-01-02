@@ -390,12 +390,18 @@ public class RhiInstallManifest
     /// </summary>
     public static void SetComponent(string gameDir, string component, IEnumerable<string> files) => TrySetComponent(gameDir, component, files);
 
-    internal static bool TrySetComponent(string gameDir, string component, IEnumerable<string> files)
+    internal static bool TrySetComponent(string gameDir, string component, IEnumerable<string> files,
+        IReadOnlySet<string>? staleClaims = null)
     {
         var list = files.ToList();
         bool success = Update(gameDir, m =>
             {
                 m ??= new RhiInstallManifest { Component = "RHI" };
+                // Remove only claims transferred from absent files in this install, not
+                // the other component's remaining files or shared runtime ownership.
+                if (staleClaims is { Count: > 0 })
+                    foreach (var record in m.Components.Where(c => !c.Key.Equals(component, StringComparison.OrdinalIgnoreCase)))
+                        record.Value.Files.RemoveAll(f => staleClaims.Contains(f.Replace('/', '\\')));
                 m.Components[component] = new RhiComponentRecord { Files = list };
                 return m;
             }, "RhiInstallManifest.SetComponent");

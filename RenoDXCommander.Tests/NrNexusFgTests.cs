@@ -101,7 +101,7 @@ public class NrNexusFgTests : IDisposable
     public void NativeV3ProductRecord_DrivesCogAndCliKeys()
     {
         Directory.CreateDirectory(Path.Combine(_dir, "NR-Nexus"));
-        File.WriteAllText(Path.Combine(_dir, NrNexusService.Addon64), "fixture");
+        File.WriteAllBytes(Path.Combine(_dir, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage("3.0.0"));
         File.WriteAllText(Path.Combine(_dir, "NR-Nexus", "VERSION.txt"),
             "Version: 3.0.0\nTag: v3.0.0\nSource: fixture\n");
         Assert.Equal("3.0.0", NrNexusService.InstalledConfigVersion(_dir));
@@ -186,7 +186,7 @@ public class NrNexusFgTests : IDisposable
         var dir = Path.Combine(_dir, "source-" + version);
         Directory.CreateDirectory(Path.Combine(dir, "NR-Nexus", "sub"));
         File.WriteAllText(Path.Combine(dir, "version.txt"), version);
-        File.WriteAllText(Path.Combine(dir, "renodx-dlss5.addon64"), version);
+        File.WriteAllBytes(Path.Combine(dir, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage(version));
         foreach (var f in companionFiles) File.WriteAllText(Path.Combine(dir, "NR-Nexus", f), version);
         var payload = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
             .Where(p => !Path.GetFileName(p).Equals("version.txt", StringComparison.OrdinalIgnoreCase) &&
@@ -265,7 +265,7 @@ public class NrNexusFgTests : IDisposable
                 svc.Install(game, null, Source("2.1.0", nr, "new.dll"), pinned: "2.1.0"));
         }
 
-        Assert.Equal("2.0.0", File.ReadAllText(Path.Combine(game, NrNexusService.Addon64)));
+        Assert.Equal("2.0.0", System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(game, NrNexusService.Addon64)).ProductVersion);
         Assert.Equal("custom", File.ReadAllText(Path.Combine(companion, nr)));
         Assert.Equal("2.0.0", File.ReadAllText(Path.Combine(companion, "obsolete.dll")));
         Assert.False(File.Exists(Path.Combine(companion, "new.dll")));
@@ -286,7 +286,7 @@ public class NrNexusFgTests : IDisposable
                    FileMode.Open, FileAccess.Read, FileShare.Read))
             Assert.ThrowsAny<IOException>(() =>
                 svc.Install(game, null, Source("2.1.0", "locked.dll"), null));
-        Assert.Equal("2.0.0", File.ReadAllText(Path.Combine(game, NrNexusService.Addon64)));
+        Assert.Equal("2.0.0", System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(game, NrNexusService.Addon64)).ProductVersion);
         Assert.Equal("2.0.0", File.ReadAllText(Path.Combine(game, "NR-Nexus", "locked.dll")));
         Assert.Equal("2.0.0", NrNexusService.ReadMarker(game).Installed);
         Assert.Empty(Directory.EnumerateFiles(game, "*.rhi-nexus-*", SearchOption.AllDirectories));
@@ -312,7 +312,7 @@ public class NrNexusFgTests : IDisposable
         var dlss = new DlssStreamlineService(new HttpClient());
         var manual = Directory.CreateDirectory(Path.Combine(_dir, "manual")).FullName;
         Directory.CreateDirectory(Path.Combine(manual, NrNexusService.CompanionFolder));
-        File.WriteAllText(Path.Combine(manual, NrNexusService.Addon64), "manual addon");
+        File.WriteAllBytes(Path.Combine(manual, NrNexusService.Addon64), NrNexusBridgePackageTests.AddonImage("3.0.0"));
         File.WriteAllText(NrNexusService.SrDllPath(manual), "original private SR");
         await Assert.ThrowsAsync<IOException>(() => svc.ReplaceSrDllAsync(manual, "Latest", dlss));
         Assert.Equal("original private SR", File.ReadAllText(NrNexusService.SrDllPath(manual)));
