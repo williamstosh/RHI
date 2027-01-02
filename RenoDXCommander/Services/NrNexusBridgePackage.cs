@@ -449,6 +449,7 @@ internal sealed class NrNexusBridgePackage(HttpClient http, string data, Action<
 
     // Match NR Nexus Bridge Inspect.ps1 Get-BridgeComponentBits for payload paths.
     internal static int ComponentBits(string name) =>
+        name is "NR-Nexus/opus/opus-x86.dll" or "NR-Nexus-Carrier/NR-Nexus/opus/opus-x86.dll" ||
         name.StartsWith("x86/", StringComparison.Ordinal) || name.Contains("/x86/", StringComparison.Ordinal) ||
         name.EndsWith(".addon32", StringComparison.Ordinal) || name is "ReShade32.dll" or "nexus-wgl32.dll" ||
         name.EndsWith("/ReShade32.dll", StringComparison.Ordinal) || name.EndsWith("/nexus-wgl32.dll", StringComparison.Ordinal)
